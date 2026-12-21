@@ -259,6 +259,14 @@ nouveauté) sinon sport × durée × intensité (FC moyenne), décroissance τ =
 légende, anneau moyen, séance conseillée, alertes, muscles par région, détail : délais et séances qui pèsent encore) ; entrées `EntreeCorps` dans Programme
 (avant Séances prêtes) et Progrès → Statistiques ; le journal garde maintenant `exos` (séries faites, reps) des séances guidées et libres.
 
+**Base d'exercices MoveKit (21 déc. 2026, demandée par l'utilisateur)** : 697 exercices de la base ouverte MoveKit (movekit-dev.github.io/exercise-database,
+**données CC BY 4.0**, attribution « MoveKit, https://movekit.com » affichée dans la fiche et en bas de la bibliothèque) ; `python3 -I scripts/movekit-importer.py`
+→ `src/data/movekit.json` (noms fr / en, autres noms, description française **passée au tutoiement**, muscles convertis en muscles de « Ton corps »,
+matériel, niveau, MET) ; `src/data/movekit.ts` (`MOVEKIT`, identifiants `mk:<slug>`, `poidsMoveKit` : principaux 1, secondaires 0,5) ;
+**vidéos et images MoveKit non reprises** (filigranées, réservées au développement ; packs propres payants) : muscles sur les silhouettes (`CarteMuscles couleurs`) ;
+Bibliothèque → « Plus d'exercices » (même recherche et groupes, 40 à la fois), `MoveKitSheet` (pas de description en anglais), musculation libre
+(`ExoLibre.id` accepte `mk:`, cherchés dans « Choisis un exercice », 30 au plus) ; `lib/corps.ts` : `groupeDe` peut rendre une charge par muscle.
+
 **Bug du prototype corrigé** : pendant une séance, le prototype récupère les nouveaux intervalles RR avec `rr.slice(longueur avant)`,
 qui ne renvoie plus rien quand sa mémoire de 300 RR est pleine (après ~4 min), donc VFC de séance à 0. L'app prend les derniers battements ajoutés.
 

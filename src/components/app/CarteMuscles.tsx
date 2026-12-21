@@ -4,11 +4,12 @@ import { Image } from 'expo-image';
 import { Appui, Icon, Text } from '@/components/ui';
 import { EXERCICES } from '@/data';
 import { CORPS_IMAGES } from '@/data/corpsImages';
+import { estMoveKit, poidsMoveKit } from '@/data/movekit';
 import { niveauPourcent, type Entree, type Muscle } from '@/lib/corps';
 import { colors, mix } from '@/theme';
 
-/** Groupe NÉA d'un exercice (pour la dose par muscle des séances détaillées). */
-export const groupeExercice = (id: string) => EXERCICES.find((e) => e.id === id)?.groupe;
+/** Groupe NÉA d'un exercice (pour la dose par muscle des séances détaillées) ; exercice MoveKit : sa charge par muscle. */
+export const groupeExercice = (id: string) => (estMoveKit(id) ? poidsMoveKit(id) : EXERCICES.find((e) => e.id === id)?.groupe);
 
 /** Couleur d'un muscle : gris s'il n'a pas travaillé, sinon vert / jaune / rouge selon sa récupération, plus dense s'il est chargé. */
 export function couleurMuscle(e: Entree | undefined): string {
@@ -25,9 +26,22 @@ export const couleurPourcent = (p: number) => {
 
 /**
  * Silhouette musculaire de face ou de dos (planche de l'utilisateur, `data/corpsImages.ts`) : silhouette grise, chaque muscle teinté
- * selon sa récupération, contours par-dessus. `choisi` : muscle mis en avant (éclairci).
+ * selon sa récupération, contours par-dessus. `choisi` : muscle mis en avant (éclairci). `couleurs` : couleur imposée par muscle
+ * (fiche d'un exercice : muscles principaux et secondaires), les autres restent gris.
  */
-export function CarteMuscles({ vue, entrees, largeur, choisi }: { vue: 'face' | 'dos'; entrees: readonly Entree[]; largeur: number; choisi?: Muscle | null }) {
+export function CarteMuscles({
+  vue,
+  entrees,
+  largeur,
+  choisi,
+  couleurs,
+}: {
+  vue: 'face' | 'dos';
+  entrees: readonly Entree[];
+  largeur: number;
+  choisi?: Muscle | null;
+  couleurs?: Partial<Record<Muscle, string>>;
+}) {
   const par = new Map(entrees.map((e) => [e.muscle, e]));
   const v = CORPS_IMAGES[vue];
   const taille = { width: largeur, height: Math.round(largeur * v.ratio) };
@@ -36,7 +50,7 @@ export function CarteMuscles({ vue, entrees, largeur, choisi }: { vue: 'face' | 
     <View style={taille} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Image source={v.silhouette} style={calque} tintColor={colors.border} contentFit="contain" />
       {(Object.keys(v.muscles) as Muscle[]).map((m) => (
-        <Image key={m} source={v.muscles[m]} style={calque} tintColor={couleurMuscle(par.get(m))} contentFit="contain" />
+        <Image key={m} source={v.muscles[m]} style={calque} tintColor={couleurs ? (couleurs[m] ?? colors.border2) : couleurMuscle(par.get(m))} contentFit="contain" />
       ))}
       {choisi && v.muscles[choisi] ? <Image source={v.muscles[choisi]} style={[calque, styles.choisi]} tintColor={colors.text} contentFit="contain" /> : null}
       <Image source={v.lignes} style={[calque, styles.lignes]} tintColor={colors.bg} contentFit="contain" />

@@ -54,6 +54,12 @@ export const REGIONS: readonly (readonly [string, readonly Muscle[]])[] = [
 
 type Poids = Partial<Record<Muscle, number>>;
 
+/**
+ * Ce que l'appelant sait d'un exercice du journal : son groupe NÉA (`GroupeId`), ou directement sa charge par muscle
+ * (exercices de la base MoveKit, `mk:<slug>`).
+ */
+export type GroupeDe = (id: string) => string | Poids | undefined;
+
 /** Groupes de NÉA (`GroupeId`) → muscles du design, muscle principal à 1 et muscles qui l'aident. */
 const PAR_GROUPE: Record<string, Poids> = {
   pecs: { chest: 1, triceps: 0.5, shoulders: 0.5 },
@@ -121,14 +127,14 @@ function partDure(l: Log): number {
  * Dose par muscle d'une séance détaillée : chaque série compte, pondérée par la plage de répétitions et la nouveauté
  * (exercice absent depuis 28 j : plus de courbatures) ; ~10 séries directes ≈ 45 min intenses. `null` sans exercice connu.
  */
-function dosesExercices(l: Log, historique: readonly Log[], groupeDe: (id: string) => string | undefined): Poids | null {
+function dosesExercices(l: Log, historique: readonly Log[], groupeDe: GroupeDe): Poids | null {
   if (!l.exos?.length) return null;
   const fin = Date.parse(l.d);
   const d: Poids = {};
   let connu = false;
   for (const e of l.exos) {
     const g = groupeDe(e.id);
-    const poids = g ? PAR_GROUPE[g] : undefined;
+    const poids = typeof g === 'string' ? PAR_GROUPE[g] : g;
     if (!poids) continue;
     connu = true;
     const series = Math.min(Math.max(e.series, 1), 8);
@@ -172,7 +178,7 @@ const FENETRE = 5 * 864e5;
  * Récupération des 15 muscles à partir du journal. `recup` : score de récupération du jour (0 à 100), s'il est connu.
  * `groupeDe` : groupe NÉA d'un exercice (passé par l'appelant pour garder ce fichier sans `@/data`).
  */
-export function recuperationMuscles(logs: readonly Log[], groupeDe: (id: string) => string | undefined, now: number = Date.now(), recup?: number | null): Entree[] {
+export function recuperationMuscles(logs: readonly Log[], groupeDe: GroupeDe, now: number = Date.now(), recup?: number | null): Entree[] {
   const jours = new Map<Muscle, Set<number>>();
   const poidsDe = (l: Log) => dosesExercices(l, logs, groupeDe) ?? poidsActivite(l);
   for (const l of logs) {
@@ -276,7 +282,7 @@ export function suggestion(entrees: readonly Entree[]): { bloc: Bloc; moyenne: n
 }
 
 /** Alertes : muscle surchargé, ou retravaillé alors qu'il était encore rouge (séances des 3 derniers jours). */
-export function alertes(entrees: readonly Entree[], logs: readonly Log[], groupeDe: (id: string) => string | undefined, now: number = Date.now()): { type: 'surcharge' | 'retravaille'; muscle: Muscle }[] {
+export function alertes(entrees: readonly Entree[], logs: readonly Log[], groupeDe: GroupeDe, now: number = Date.now()): { type: 'surcharge' | 'retravaille'; muscle: Muscle }[] {
   const res: { type: 'surcharge' | 'retravaille'; muscle: Muscle }[] = entrees.filter((e) => e.charge >= SURCHARGE).map((e) => ({ type: 'surcharge' as const, muscle: e.muscle }));
   for (const l of logs) {
     const fin = Date.parse(l.d);

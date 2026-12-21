@@ -10,10 +10,14 @@ import { IconeSport } from '@/components/app/IconeSport';
 import { Sheet } from '@/components/app/Sheet';
 import { Appui, BigNumber, Button, Card, Icon, Segmente, Text, toast } from '@/components/ui';
 import { EXERCICE_IMAGES, EXERCICES, GROUPES } from '@/data';
+import { estMoveKit, groupeMoveKit, idMoveKit, MOVEKIT, moveKit } from '@/data/movekit';
 import type { ExerciceId } from '@/data/types';
+import { couleursMoveKit, nomMoveKit } from '@/components/app/MoveKitSheet';
+import { CarteMuscles } from '@/components/app/CarteMuscles';
+import { NOM_MUSCLE } from '@/lib/corps';
 import { exercice } from '@/lib/plan';
 import { FAMILLES, INTENSITES, kcalSport, MET_MUSCU_LIBRE, sansAccents, sportParId, SPORTS, xpMuscuLibre, xpSport, type FamilleSport, type Intensite } from '@/lib/sports';
-import { enregistrerMuscuLibre, enregistrerSport, type ExoLibre } from '@/store/activites';
+import { enregistrerMuscuLibre, enregistrerSport, nomExoLibre, type ExoLibre } from '@/store/activites';
 import { useProfil } from '@/store/profil';
 import { useSportLive } from '@/store/sportLive';
 import { alpha, colors, fonts, ui } from '@/theme';
@@ -22,7 +26,7 @@ import { t } from '@/i18n';
 type Mode = { kind: 'choix' } | { kind: 'sport'; id: string } | { kind: 'muscu' };
 type Quand = 'auj' | 'hier';
 
-const estExercice = (id: string | undefined): id is ExerciceId => !!id && EXERCICES.some((e) => e.id === id);
+const estExercice = (id: string | undefined): id is ExoLibre['id'] => !!id && (estMoveKit(id) ? !!moveKit(id) : EXERCICES.some((e) => e.id === id));
 const DUREES = [15, 30, 45, 60, 90];
 
 function quitter() {
@@ -249,16 +253,15 @@ function FormMuscu({ exos, setExos, onRetour }: { exos: ExoLibre[]; setExos: (e:
       <EnTeteForm titre="Musculation libre" onRetour={onRetour} />
       <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.scroll}>
         {exos.map((e, i) => {
-          const ex = exercice(e.id);
           return (
             <Card key={e.id + i} style={styles.bloc}>
               <View style={styles.exoTete}>
-                <Image source={EXERCICE_IMAGES[e.id]} style={styles.exoImg} contentFit="contain" />
+                <VignetteExo id={e.id} style={styles.exoImg} />
                 <View style={styles.flex}>
                   <Text weight="bold" style={styles.exoNom}>
-                    {ex.nom}
+                    {nomExoLibre(e.id)}
                   </Text>
-                  <Text style={styles.petit}>{GROUPES[ex.groupe]}</Text>
+                  <Text style={styles.petit}>{groupeExoLibre(e.id)}</Text>
                 </View>
               </View>
               {e.series.map((s, j) => (
@@ -306,10 +309,30 @@ function FormMuscu({ exos, setExos, onRetour }: { exos: ExoLibre[]; setExos: (e:
   );
 }
 
-function ChoixExercice({ visible, onClose, onChoisir }: { visible: boolean; onClose: () => void; onChoisir: (id: ExerciceId) => void }) {
+/** Groupe (NÉA) ou muscles principaux (MoveKit) d'un exercice de séance libre. */
+function groupeExoLibre(id: ExoLibre['id']): string {
+  if (!estMoveKit(id)) return GROUPES[exercice(id as ExerciceId).groupe];
+  return (moveKit(id)?.p ?? []).map((m) => NOM_MUSCLE[m]).join(', ');
+}
+
+/** Illustration d'un exercice NÉA, ou muscles d'un exercice MoveKit sur la silhouette. */
+function VignetteExo({ id, style }: { id: ExoLibre['id']; style: { width: number; height: number } }) {
+  const m = estMoveKit(id) ? moveKit(id) : undefined;
+  if (!m) return <Image source={EXERCICE_IMAGES[id as ExerciceId]} style={style} contentFit="contain" />;
+  const dos = m.p.some((x) => ['traps', 'upperBack', 'lats', 'lowerBack', 'glutes', 'hamstrings', 'calves', 'triceps'].includes(x));
+  return (
+    <View style={[style, styles.vignetteMk]}>
+      <CarteMuscles vue={dos ? 'dos' : 'face'} entrees={[]} largeur={Math.round(style.height * 0.42)} couleurs={couleursMoveKit(m)} />
+    </View>
+  );
+}
+
+function ChoixExercice({ visible, onClose, onChoisir }: { visible: boolean; onClose: () => void; onChoisir: (id: ExoLibre['id']) => void }) {
   const [q, setQ] = useState('');
   const k = sansAccents(q.trim());
   const liste = EXERCICES.filter((e) => !k || sansAccents(e.nom + ' ' + GROUPES[e.groupe] + ' ' + e.muscles).includes(k));
+  // Base MoveKit : seulement en cherchant (697 exercices), 30 au plus.
+  const autres = k.length < 2 ? [] : MOVEKIT.filter((e) => sansAccents([e.n, e.e, ...e.a, ...e.p.map((m) => NOM_MUSCLE[m]), groupeMoveKit(e) ?? ''].join(' ')).includes(k)).slice(0, 30);
   return (
     <Sheet visible={visible} onClose={onClose} title="Choisis un exercice">
       <Recherche value={q} onChange={setQ} placeholder={t("Tractions, pompes, squat…")} />
@@ -326,13 +349,26 @@ function ChoixExercice({ visible, onClose, onChoisir }: { visible: boolean; onCl
             <Icon name="plus" size={18} color={colors.text} />
           </Appui>
         ))}
-        {!liste.length && <MascotteVide texte="Aucun exercice trouvé. Essaie un autre mot !" />}
+        {autres.map((e) => (
+          <Appui key={e.s} accessibilityRole="button" accessibilityLabel={nomMoveKit(e)} onPress={() => onChoisir(idMoveKit(e.s))} style={styles.ligne}>
+            <VignetteExo id={idMoveKit(e.s)} style={styles.ligneImg} />
+            <View style={styles.flex}>
+              <Text weight="semibold" style={styles.ligneNom}>
+                {nomMoveKit(e)}
+              </Text>
+              <Text style={styles.petit}>{groupeExoLibre(idMoveKit(e.s))}</Text>
+            </View>
+            <Icon name="plus" size={18} color={colors.text} />
+          </Appui>
+        ))}
+        {!liste.length && !autres.length && <MascotteVide texte="Aucun exercice trouvé. Essaie un autre mot !" />}
       </ScrollView>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
+  vignetteMk: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden', borderRadius: 10, backgroundColor: colors.surface2 },
   root: { flex: 1, backgroundColor: colors.bg },
   scroll: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40, gap: 12 },
   flex: { flex: 1, minWidth: 0 },
