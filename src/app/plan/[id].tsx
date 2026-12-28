@@ -103,7 +103,7 @@ export default function PlanDetail() {
             style={styles.flex}
           />
         ) : progLocked(c.id, pr.id) ? (
-          <Button label="Débloquer" icon="lock" onPress={() => ouvrirPlus()} style={styles.flex} />
+          <Button label="Débloquer" icon="lock" onPress={() => ouvrirPlus('programme')} style={styles.flex} />
         ) : (
           <Button
             label="Suivre ce programme"

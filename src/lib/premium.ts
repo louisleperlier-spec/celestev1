@@ -59,7 +59,7 @@ export function ligneAbonnement(p: Premium | null, now: number = Date.now()): st
   if (enEssai(p, now)) return tr("Essai gratuit jusqu'au") + ' ' + date(p.trialEnd!, { day: 'numeric', month: 'long' }) + (p.renew ? '' : ' • ' + tr('annulé'));
   return (
     tr(p.plan === 'an' ? 'Abonnement annuel' : 'Abonnement mensuel') +
-    (p.plan === 'an' && p.promo ? ' (' + tr('39,99 $ la 1re année') + ')' : '') +
+    (p.plan === 'an' && p.promo ? ' (' + tr('1re année à prix réduit') + ')' : '') +
     (p.renew ? '' : ' • ' + tr('se termine le') + ' ' + date(p.until))
   );
 }

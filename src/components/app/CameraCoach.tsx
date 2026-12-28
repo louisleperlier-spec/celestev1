@@ -1,14 +1,18 @@
 import { requireNativeView, requireOptionalNativeModule } from 'expo';
 import { useKeepAwake } from 'expo-keep-awake';
-import { useRef, useState, type ComponentType } from 'react';
+import { useEffect, useRef, useState, type ComponentType } from 'react';
 import { Linking, Modal, Platform, Pressable, StyleSheet, View, type NativeSyntheticEvent, type ViewProps } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BigNumber, Icon, Text } from '@/components/ui';
 import type { ExerciceId } from '@/data/types';
+import { enAnglais, t as traduit } from '@/i18n';
 import { mmss } from '@/lib/coeur';
 import { profilDe, suiviInitial, suivre, type Articulation, type Pose, type Suivi } from '@/lib/mouvement';
+import { ESSAIS_CAMERA } from '@/lib/essaisCamera';
 import { exercice } from '@/lib/plan';
+import { isPremium } from '@/lib/premium';
+import { useProfil } from '@/store/profil';
 import { alpha, colors, ui } from '@/theme';
 
 type EvPose = {
@@ -60,21 +64,41 @@ export function CameraCoach({
   exo,
   cible,
   onValider,
+  onBilan,
+  offert = false,
   onClose,
 }: {
   exo: ExerciceId | null;
   cible?: number;
   onValider?: (reps: number) => void;
+  /** Test de l'onboarding : bilan complet, fermeture seule une fois la cible atteinte. */
+  onBilan?: (s: Suivi) => void;
+  /** Ne compte pas dans les essais gratuits. */
+  offert?: boolean;
   onClose: () => void;
 }) {
   return (
     <Modal visible={!!exo} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
-      {exo && <Contenu exo={exo} cible={cible} onValider={onValider} onClose={onClose} />}
+      {exo && <Contenu exo={exo} cible={cible} onValider={onValider} onBilan={onBilan} offert={offert} onClose={onClose} />}
     </Modal>
   );
 }
 
-function Contenu({ exo, cible, onValider, onClose }: { exo: ExerciceId; cible?: number; onValider?: (reps: number) => void; onClose: () => void }) {
+function Contenu({
+  exo,
+  cible,
+  onValider,
+  onBilan,
+  offert,
+  onClose,
+}: {
+  exo: ExerciceId;
+  cible?: number;
+  onValider?: (reps: number) => void;
+  onBilan?: (s: Suivi) => void;
+  offert: boolean;
+  onClose: () => void;
+}) {
   useKeepAwake();
   const insets = useSafeAreaInsets();
   const e = exercice(exo);
@@ -89,7 +113,8 @@ function Contenu({ exo, cible, onValider, onClose }: { exo: ExerciceId; cible?: 
   const parler = (texte: string, prioritaire: boolean) => {
     if (!voix) return;
     if (prioritaire) Speech.stop();
-    Speech.speak(texte, { language: 'fr-FR', rate: 1.05 });
+    // La voix suit la langue de l'app (avant : toujours en français, même pour un anglophone).
+    Speech.speak(traduit(texte), { language: enAnglais() ? 'en-US' : 'fr-CA', rate: 1.05 });
   };
 
   const surPose = (ev: NativeSyntheticEvent<EvPose>) => {
@@ -106,10 +131,28 @@ function Contenu({ exo, cible, onValider, onClose }: { exo: ExerciceId; cible?: 
     }
   };
 
-  const fermer = () => {
+  const essais = useProfil((x) => x.essaisCamera);
+  const [gratuit] = useState(() => !offert && !isPremium());
+  /** Fin de l'écran : un essai gratuit n'est compté que si au moins une rep l'a été. */
+  const sortir = () => {
     Speech.stop();
+    const fin = actuel.current;
+    if (gratuit && (fin.reps > 0 || fin.tenueOk > 3)) useProfil.setState((x) => ({ essaisCamera: (x.essaisCamera ?? 0) + 1 }));
+    onBilan?.(fin);
     onClose();
   };
+  const fermer = sortir;
+  // Test de l'onboarding : la cible atteinte ferme la caméra toute seule, le temps d'entendre la dernière rep.
+  const atteint = !!onBilan && !!cible && s.reps >= cible;
+  const sortirRef = useRef(sortir);
+  useEffect(() => {
+    sortirRef.current = sortir;
+  });
+  useEffect(() => {
+    if (!atteint) return;
+    const m = setTimeout(() => sortirRef.current(), 1400);
+    return () => clearTimeout(m);
+  }, [atteint]);
   const recommencer = () => {
     Speech.stop();
     actuel.current = suiviInitial(prof);
@@ -136,7 +179,7 @@ function Contenu({ exo, cible, onValider, onClose }: { exo: ExerciceId; cible?: 
             {e.nom}
           </Text>
           <Text style={styles.sous} numberOfLines={1}>
-            Caméra en direct · rien n’est enregistré
+            {gratuit ? `Essai gratuit ${Math.min(ESSAIS_CAMERA, essais + 1)} sur ${ESSAIS_CAMERA} · rien n’est enregistré` : 'Caméra en direct · rien n’est enregistré'}
           </Text>
         </View>
         <Pressable
@@ -235,9 +278,8 @@ function Contenu({ exo, cible, onValider, onClose }: { exo: ExerciceId; cible?: 
           <Pressable
             accessibilityRole="button"
             onPress={() => {
-              Speech.stop();
               if (onValider && prof && !prof.tenue && s.reps > 0) onValider(s.reps);
-              onClose();
+              sortir();
             }}
             style={({ pressed }) => [styles.principal, pressed && styles.presse]}
           >

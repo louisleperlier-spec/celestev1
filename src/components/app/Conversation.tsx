@@ -50,7 +50,7 @@ export function Conversation({ retour = false }: { retour?: boolean }) {
   const dire = (t: string) => {
     const m = t.trim();
     if (!m) return;
-    if (chatLeft(useProfil.getState().chatQ, isPremium()) <= 0) return ouvrirPlus();
+    if (chatLeft(useProfil.getState().chatQ, isPremium()) <= 0) return ouvrirPlus('coach');
     envoyer(m);
   };
 
@@ -147,7 +147,7 @@ export function Conversation({ retour = false }: { retour?: boolean }) {
           <Text style={styles.quotaTxt}>
             {reste} message{reste > 1 ? 's' : ''} gratuit{reste > 1 ? 's' : ''} aujourd&apos;hui •{' '}
           </Text>
-          <Appui accessibilityRole="button" onPress={() => ouvrirPlus()}>
+          <Appui accessibilityRole="button" onPress={() => ouvrirPlus('coach')}>
             <Text weight="semibold" style={styles.quotaLien}>
               Illimité avec NÉA Plus
             </Text>

@@ -267,6 +267,16 @@ matériel, niveau, MET) ; `src/data/movekit.ts` (`MOVEKIT`, identifiants `mk:<sl
 Bibliothèque → « Plus d'exercices » (même recherche et groupes, 40 à la fois), `MoveKitSheet` (pas de description en anglais), musculation libre
 (`ExoLibre.id` accepte `mk:`, cherchés dans « Choisis un exercice », 30 au plus) ; `lib/corps.ts` : `groupeDe` peut rendre une charge par muscle.
 
+**Mise à jour « conversion » (28 déc. 2026, demandée par l'utilisateur : « rendre encore plus viral », « vendre des abonnements vite »)**, branche
+`claude/nea-1-1-conversion`, **codée, pas publiée** : **Défi 100 squats** (`lib/defi.ts`, `/defi`, `CarteDefi` en tête de l'Accueil, carte `defi`) : 90 jours, rythme
+« Progressif » (30, +10 par semaine) ou « 100 dès le jour 1 », caméra ou ajout à la main, objectif atteint = `enregistrerMuscuLibre` une fois par jour, rappel à 19 h ;
+**coach caméra : 3 utilisations gratuites puis NÉA Plus** (`lib/essaisCamera.ts`, `essaisCamera` du profil, comptée si ≥ 1 rep) ; **test caméra dans l'onboarding**
+(`/onboarding/essai-camera`, 5 squats → score de forme, entre `pret` et le paywall, passable, sauté sans caméra ou si `healthFlagged`) ; **paywall refait** (`/plus?de=…`, titre selon
+l'origine, `ouvrirPlus(origine)`, Axel + squelette `SquatSuivi`, frise de l'essai, avantages réellement payants seulement) avec **prix de l'App Store du pays** (`prixBoutique`, `lib/prix.ts`) ;
+paywall une fois après la 1re séance (`plusApresSeance`) ; rappel de fin d'essai 30 h avant ; bannières cachées sur l'onboarding et le paywall ; voix de la caméra dans la langue de l'app ;
+`store/suivi.ts` = étapes de vente vers PostHog, **coupé** sans `EXPO_PUBLIC_POSTHOG_KEY` (avant de l'activer : confidentialité de l'app + politique) ; fiche proposée `docs/aso-1.0.2.md`.
+Le build 41 est sur le canal `preview` : pour l'App Store, refaire un build `production` (42).
+
 **Bug du prototype corrigé** : pendant une séance, le prototype récupère les nouveaux intervalles RR avec `rr.slice(longueur avant)`,
 qui ne renvoie plus rien quand sa mémoire de 300 RR est pleine (après ~4 min), donc VFC de séance à 0. L'app prend les derniers battements ajoutés.
 

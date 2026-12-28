@@ -8,6 +8,7 @@ import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 
 import { bilanCoeur, conseilRythme, texteBilanCoeur } from '@/lib/bilanCoeur';
+import { bilanDefi } from '@/lib/defi';
 import { motivationDuJour } from '@/lib/motivation';
 import { COULEURS_NOTIF, notifCoucher, notifEssai, notifNuit, notifPost, type ActionNotif, type Notif, type NouvelleNotif } from '@/lib/notifs';
 import { todayIdx } from '@/lib/plan';
@@ -44,6 +45,7 @@ export function ouvrirNotif(act: ActionNotif, id?: string, lien?: string) {
   else if (act === 'sleepadd') router.push({ pathname: '/nuits', params: { ajout: '1' } });
   else if (act === 'sortie') router.push('/velo');
   else if (act === 'accueil') router.push('/accueil');
+  else if (act === 'defi') router.push('/defi');
   else if (act === 'sport') router.push('/sport-en-cours');
   else if (act === 'seance') router.push(lien && /^\d$/.test(lien) ? { pathname: '/seance/[jour]', params: { jour: lien } } : '/programme');
   else router.push('/notifications');
@@ -171,6 +173,20 @@ export async function reprogrammer(now: Date = new Date()) {
           trigger: { type: DATE, date: avant },
         });
       }
+    }
+  }
+  // Défi 100 squats : un rappel à 19 h, 3 jours d'avance, rien aujourd'hui si l'objectif est atteint.
+  if (st.defi) {
+    for (let k = 0; k < 3; k++) {
+      const quand = new Date(now);
+      quand.setDate(now.getDate() + k);
+      quand.setHours(19, 0, 0, 0);
+      const b = bilanDefi(st.defi, quand);
+      if (+quand <= +now || b.fini || b.fait >= b.cible) continue;
+      await planifier('motive', {
+        content: { title: `Défi 100 squats · Jour ${b.jour}`, body: `Encore ${b.cible - b.fait} squats aujourd’hui.`, data: { act: 'defi' } },
+        trigger: { type: DATE, date: quand },
+      });
     }
   }
   if (enrageActif(st.nset)) await programmerEnrage(now);
@@ -319,7 +335,7 @@ export function demarrerNotifs() {
     t = setTimeout(() => reprogrammer().catch(() => {}), 1000);
   };
   useProfil.subscribe((s, avant) => {
-    if (s.nset !== avant.nset || s.pending !== avant.pending || s.premium !== avant.premium || s.nights !== avant.nights || s.lastWake !== avant.lastWake || s.onboarded !== avant.onboarded || s.logs !== avant.logs || s.added !== avant.added || s.maison !== avant.maison) plus_tard();
+    if (s.nset !== avant.nset || s.pending !== avant.pending || s.premium !== avant.premium || s.nights !== avant.nights || s.lastWake !== avant.lastWake || s.onboarded !== avant.onboarded || s.logs !== avant.logs || s.added !== avant.added || s.maison !== avant.maison || s.defi !== avant.defi) plus_tard();
   });
   AppState.addEventListener('change', (a) => {
     if (a === 'active') {

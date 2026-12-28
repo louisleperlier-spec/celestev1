@@ -45,7 +45,7 @@ export const DELAIS: readonly (readonly [number, string])[] = [
 
 /** Où mène la notification : mesure VFC, sommeil, saisie de la nuit, liste. */
 /** `activite` : récap d'une séance ou d'une sortie terminée sur l'Apple Watch (`lien` = date de fin du journal). */
-export type ActionNotif = 'hrv' | 'sleep' | 'sleepadd' | 'notifs' | 'activite' | 'sortie' | 'accueil' | 'seance' | 'sport';
+export type ActionNotif = 'hrv' | 'sleep' | 'sleepadd' | 'notifs' | 'activite' | 'sortie' | 'accueil' | 'seance' | 'sport' | 'defi';
 
 /**
  * Alertes santé posées par l'iPhone même app fermée (hors prototype, demandées par l'utilisateur) :
@@ -89,7 +89,8 @@ export function notifEssai(p: Premium | null): NouvelleNotif | null {
     col: COULEURS_NOTIF.trial,
     act: 'notifs',
     title: 'Ton essai se termine demain',
-    body: `Ton abonnement NÉA Plus annuel (${p.promo ? '39,99 $' : '59,99 $'}) démarre demain. Tu peux l'annuler dans le Profil, sans frais, jusqu'à demain.`,
+    // Sans prix (il dépend du pays) ; Apple demande d'annuler au moins 24 h avant la fin.
+    body: "Ton abonnement NÉA Plus annuel commence ensuite. Tu ne veux pas continuer ? Annule-le aujourd'hui dans le Profil, tu ne paieras rien.",
   };
 }
 

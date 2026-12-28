@@ -84,6 +84,7 @@ export const COACH_IMAGES: Readonly<Record<CoachId, { corps: ImageSourcePropType
 
 /** Décors : podium, poses d'Axel et scènes illustrées (salle, étirements, course, sommet ; recadrées en bandeau 16:9). */
 export const DECO_IMAGES = {
+  squat: require('@/assets/deco/axel_squat.webp'),
   podium: require('@/assets/deco/deco_podium.webp'),
   pAxel: require('@/assets/deco/p_axel.webp'),
   posePoint: require('@/assets/deco/pose_point.webp'),

@@ -45,7 +45,7 @@ export async function envoyer(texte: string) {
   if (!t || useCoachEcrit.getState().ecrit) return;
   const st = useProfil.getState();
   if (chatLeft(st.chatQ, isPremium()) <= 0) {
-    ouvrirPlus();
+    ouvrirPlus('coach');
     return;
   }
   const chat = [...st.chat, { r: 'me' as const, t }];

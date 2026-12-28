@@ -3,6 +3,7 @@
  * Reprend les champs de l'état `S` du prototype (`DEF`) utiles à l'onboarding et au programme.
  */
 import type { FreinId } from '@/lib/declic';
+import { ajouterSquats, nouveauDefi, type Defi, type RythmeDefi } from '@/lib/defi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMemo } from 'react';
 import { create } from 'zustand';
@@ -107,11 +108,21 @@ type Etat = Profil & {
   exitDeclined: boolean;
   /** Ce qui a fait arrêter la personne avant (onboarding, « déclic »). */
   freins: FreinId[];
+  /** Défi « 100 squats » en cours (`lib/defi.ts`), null si pas commencé. */
+  defi: Defi | null;
+  /** Utilisations gratuites du coach caméra déjà prises (`lib/essaisCamera.ts`). */
+  essaisCamera: number;
+  /** NÉA Plus proposé après la 1re séance terminée (une seule fois). */
+  plusApresSeance: boolean;
   /** Le coach recommandé a déjà été appliqué à l'écran « Choisis ton coach » (non sauvegardé). */
   obCoachSet: boolean;
 };
 
 type Actions = {
+  /** Défi « 100 squats » : commencer, arrêter, ajouter des squats (vrai si l'objectif du jour vient d'être atteint). */
+  commencerDefi: (r: RythmeDefi) => void;
+  arreterDefi: () => void;
+  ajouterSquatsDefi: (n: number) => boolean;
   set: (p: Partial<Etat>) => void;
   toggleGoal: (g: GoalId) => void;
   /** Choix d'un coach par son avatar : redémarre le programme. */
@@ -217,6 +228,9 @@ const defauts = (): Etat => ({
   nuitDebut: null,
   exitUntil: 0,
   exitDeclined: false,
+  defi: null,
+  essaisCamera: 0,
+  plusApresSeance: false,
   obCoachSet: false,
 });
 
@@ -227,6 +241,15 @@ export const useProfil = create<Etat & Actions>()(
     (set, get) => ({
       ...defauts(),
       set: (p) => set(p),
+      commencerDefi: (r) => set({ defi: nouveauDefi(r) }),
+      arreterDefi: () => set({ defi: null }),
+      ajouterSquatsDefi: (n) => {
+        const d = get().defi;
+        if (!d) return false;
+        const r = ajouterSquats(d, n);
+        set({ defi: r.defi });
+        return r.vientDeReussir;
+      },
       toggleGoal: (g) => {
         const goals = get().goals;
         set({ goals: goals.includes(g) ? goals.filter((x) => x !== g) : [...goals, g], obCoachSet: false });
@@ -316,7 +339,8 @@ export const useProfil = create<Etat & Actions>()(
       },
       recompenserAchat: () => {
         const p = get().premium;
-        if (p?.trialEnd) set({ pending: [...get().pending, { at: p.trialEnd - 864e5, type: 'trial' as const }] });
+        // 30 h avant la fin : Apple demande d'annuler au moins 24 h avant, le rappel doit laisser le temps de le faire.
+        if (p?.trialEnd) set({ pending: [...get().pending, { at: p.trialEnd - 30 * 36e5, type: 'trial' as const }] });
         get().addXp(50, 'NÉA Plus');
       },
       basculerRenouvellement: () => {
@@ -405,6 +429,9 @@ export const etatSauvegarde = (s: Etat): EtatSauvegarde => ({
   nuitDebut: s.nuitDebut,
   exitUntil: s.exitUntil,
   exitDeclined: s.exitDeclined,
+  defi: s.defi ?? null,
+  essaisCamera: s.essaisCamera ?? 0,
+  plusApresSeance: s.plusApresSeance ?? false,
 });
 
 /** Remplace l'état local par celui du compte (connexion sur un appareil). */

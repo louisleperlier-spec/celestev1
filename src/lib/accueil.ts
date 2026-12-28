@@ -1,9 +1,10 @@
 /** Cartes de l'Accueil, à afficher ou masquer et à ordonner (« Mon écran d'accueil » du Profil). */
-export type IdCarte = 'bilan' | 'journee' | 'coach' | 'seance' | 'cartes' | 'plus' | 'reperes' | 'cercles' | 'ligue';
+export type IdCarte = 'defi' | 'bilan' | 'journee' | 'coach' | 'seance' | 'cartes' | 'plus' | 'reperes' | 'cercles' | 'ligue';
 
 export type CarteAccueil = { id: IdCarte; on: boolean };
 
 export const CARTES_ACCUEIL: Readonly<Record<IdCarte, { titre: string; sous: string }>> = {
+  defi: { titre: 'Défi 100 squats', sous: 'Tes squats du jour, comptés par la caméra' },
   bilan: { titre: 'Ton bilan du jour', sous: 'Énergie, activité, sommeil et courbatures' },
   journee: { titre: 'Ta journée', sous: 'Les choses à faire aujourd’hui pour une bonne journée' },
   coach: { titre: 'Mot du coach', sous: 'Son message du jour' },
@@ -16,6 +17,7 @@ export const CARTES_ACCUEIL: Readonly<Record<IdCarte, { titre: string; sous: str
 };
 
 export const ACCUEIL_DEFAUT: readonly CarteAccueil[] = [
+  { id: 'defi', on: true },
   { id: 'bilan', on: true },
   { id: 'coach', on: true },
   { id: 'seance', on: true },
@@ -41,6 +43,8 @@ export function ordreAccueil(sauve: readonly CarteAccueil[] | undefined | null):
     const i = connues.findIndex((c) => c.id === 'seance');
     connues.splice(i < 0 ? connues.length : i + 1, 0, { id: 'cartes', on: true });
   }
+  // Défi 100 squats (déc. 2026) : affiché en tête pour tout le monde, même avec un ordre personnalisé.
+  if (!connues.some((c) => c.id === 'defi')) connues.unshift({ id: 'defi', on: true });
   const manquantes = ACCUEIL_DEFAUT.filter((d) => !connues.some((c) => c.id === d.id)).map((d) => ({ ...d, on: false }));
   return [...connues, ...manquantes];
 }

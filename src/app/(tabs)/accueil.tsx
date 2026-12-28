@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useDefilementOnglets } from '@/components/app/TabBar';
 import { ACCUEIL, FlammeSerie, PileCartes, TitreSection } from '@/components/app/AccueilDesign';
 import { BilanDuJour, CarteCollection, CarteMessageCoach, CarteProchaineSeance, quandSeance, RessentiSheet } from '@/components/app/Bilan';
+import { CarteDefi } from '@/components/app/CarteDefi';
 import { SemaineCercles } from '@/components/app/Cercles';
 import { Journee } from '@/components/app/Journee';
 import { Ligue } from '@/components/app/Ligue';
@@ -59,6 +60,7 @@ export default function Accueil() {
    * titre de 17 pt et action à droite, 36 pt entre les sections ; le message du coach et les cartes à découvrir collent à la section d'avant.
    */
   const cartes: Record<IdCarte, { titre?: string; action?: string; onAction?: () => void; colle?: boolean; contenu: React.ReactNode } | null> = {
+    defi: { contenu: <CarteDefi /> },
     journee: { contenu: <Journee /> },
     bilan: { titre: 'Ton bilan du jour', action: 'Mon ressenti', onAction: ouvrirRessenti, contenu: <BilanDuJour onRessenti={ouvrirRessenti} /> },
     coach: { colle: true, contenu: <CarteMessageCoach onRessenti={ouvrirRessenti} /> },
@@ -90,7 +92,7 @@ export default function Accueil() {
           {
             id: 'plus',
             titre: 'Essaie NÉA Plus gratuitement',
-            sous: '3 jours offerts : tous les programmes et ton coach en illimité.',
+            sous: '3 jours offerts : coach caméra illimité et tous les programmes.',
             coach: p.coach === 'axel' ? ('nova' as const) : ('axel' as const),
             onPress: () => ouvrirPlus(),
           },

@@ -1,66 +1,69 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { cameraDisponible } from '@/components/app/CameraCoach';
+import type { OriginePlus } from '@/components/app/ouvrirPlus';
 import { Sheet } from '@/components/app/Sheet';
+import { SquatSuivi } from '@/components/app/SquatSuivi';
 import { BigNumber, Button, Icon, Text, toast, type IconName } from '@/components/ui';
-import { COACHES } from '@/data/coaches';
 import { PLANS } from '@/data/monetisation';
+import { SEANCES } from '@/data/seances';
 import { mmss } from '@/lib/coeur';
-import { coachById, prog } from '@/lib/plan';
-import { isPremium, money, type OffreId } from '@/lib/premium';
-import { achatsReels, acheterReel, eligibilites, restaurerReel } from '@/store/achats';
+import { isPremium, type OffreId } from '@/lib/premium';
+import { baisseSortie, economie, prixCanada, ramene, type PrixPaywall } from '@/lib/prix';
+import { achatsReels, acheterReel, eligibilites, prixBoutique, restaurerReel } from '@/store/achats';
 import { useCompte } from '@/store/compte';
 import { useProfil } from '@/store/profil';
+import { suivreEtape } from '@/store/suivi';
 import { alpha, colors, fonts, gradients, ui } from '@/theme';
 
-type Offre = {
-  id: OffreId;
-  nom: string;
-  prix: number;
-  per: string;
-  trial?: number;
-  after?: number;
-};
+type Offre = { id: OffreId; nom: string; per: string; trial?: number };
 /**
- * Offre de sortie : 39,99 $ payés d'avance pour la 1re année, ensuite 59,99 $/an (produit `…annuel.offre`, sans essai
- * gratuit dans App Store Connect). Proposée seulement si Apple l'accorde encore à ce compte (`eligibilites`).
+ * Offre de sortie : 1re année réduite payée d'avance, ensuite le prix normal (produit `…annuel.offre`, sans essai gratuit dans
+ * App Store Connect). Proposée seulement si Apple l'accorde encore à ce compte (`eligibilites`).
  */
-const OFFRE_SORTIE: Offre = {
-  id: 'an39',
-  nom: 'Annuel (offre 1re année)',
-  prix: 39.99,
-  per: 'an',
-  after: 59.99,
+const OFFRE_SORTIE: Offre = { id: 'an39', nom: 'Annuel (offre 1re année)', per: 'an' };
+
+/** Titre et phrase selon ce que la personne était en train de faire. */
+const ACCROCHES: Record<OriginePlus, { titre: string; sous: string }> = {
+  onboarding: { titre: 'Un coach qui te voit bouger', sous: 'La caméra compte tes reps et corrige ta posture. Ton programme suit tes progrès.' },
+  camera: { titre: 'Garde le coach qui te voit', sous: 'Tes essais gratuits de la caméra sont terminés. Continue avec tes reps comptées et corrigées, sans limite.' },
+  defi: { titre: 'Va au bout des 90 jours', sous: 'La caméra compte tes squats chaque jour, sans limite.' },
+  seance: { titre: 'Première séance faite. On continue ?', sous: 'Tu viens de faire le plus dur. Garde ton élan avec ton coach complet.' },
+  coach: { titre: 'Parle à ton coach sans compter', sous: 'Pose toutes tes questions, adapte tes séances quand tu veux.' },
+  programme: { titre: 'Ouvre tous les programmes', sous: 'Force, perte de poids, endurance : change quand tu veux.' },
 };
 
-/** Paywall NÉA Plus (vPaywall du prototype). `?suite=compte` : fin de l'onboarding, la création de compte suit. */
+/** Paywall NÉA Plus (vPaywall du prototype). `?suite=compte` : fin de l'onboarding, la création de compte suit ; `?de=` : d'où l'on vient. */
 export default function Plus() {
-  const { suite } = useLocalSearchParams<{ suite?: string }>();
+  const { suite, de } = useLocalSearchParams<{ suite?: string; de?: OriginePlus }>();
   const p = useProfil();
-  const c = coachById(p.coach);
-  const pr = prog(p);
+  const insets = useSafeAreaInsets();
   const [sel, setSel] = useState<OffreId>('an');
   const [achat, setAchat] = useState<Offre | null>(null);
   const [sortie, setSortie] = useState(false);
   const [croix, setCroix] = useState(false);
+  const [prix, setPrix] = useState<PrixPaywall>(prixCanada);
   // Offres de bienvenue qu'Apple accorde encore à ce compte (null : achat simulé, tout est possible).
   const [elig, setElig] = useState<{ essai: boolean; offre: boolean } | null>(null);
+  const origine: OriginePlus = de && de in ACCROCHES ? de : 'onboarding';
   useEffect(() => {
     let vivant = true;
+    suivreEtape('paywall_vu', { de: origine });
     void eligibilites().then((e) => vivant && setElig(e));
+    void prixBoutique().then((x) => vivant && x && setPrix(x));
     return () => {
       vivant = false;
     };
-  }, []);
+  }, [origine]);
   // Plus d'essai gratuit pour qui l'a déjà eu : on n'affiche pas une promesse qu'Apple ne tiendrait pas.
   const plans = PLANS.map((x) => (x.trial && elig && !elig.essai ? { ...x, trial: undefined } : x));
   const plan = plans.find((x) => x.id === sel) ?? plans[0];
-  const mo = PLANS[1].prix * 12;
-  const save = Math.round((1 - PLANS[0].prix / mo) * 100);
+  const px = prix[plan.id as OffreId];
 
   // La croix n'apparaît qu'après 2 secondes.
   useEffect(() => {
@@ -77,9 +80,11 @@ export default function Plus() {
   /** Fermer : l'offre de sortie une seule fois, 10 minutes (data-pwclose). */
   const fermer = () => {
     const st = useProfil.getState();
-    const offrePossible = !achatsReels() || elig?.offre === true;
+    suivreEtape('paywall_ferme', { de: origine });
+    const offrePossible = !achatsReels() || (elig?.offre === true && !!prix.an39.apres);
     if (offrePossible && !isPremium() && (!st.exitUntil || st.exitUntil > Date.now()) && !st.exitDeclined) {
       if (!st.exitUntil) st.set({ exitUntil: Date.now() + 10 * 60000 });
+      suivreEtape('offre_sortie_vue', { de: origine });
       setSortie(true);
       return;
     }
@@ -91,10 +96,12 @@ export default function Plus() {
     if (achatsReels()) {
       // Vrai achat : feuille de paiement d'Apple, l'abonnement arrive par RevenueCat.
       const r = await acheterReel(o.id);
+      if (r !== 'ok') suivreEtape(r === 'annule' ? 'achat_annule' : 'achat_erreur', { offre: o.id, de: origine, resultat: r });
       if (r === 'annule') return;
       if (r === 'introuvable') return toast("Cet abonnement n'est pas encore disponible sur l'App Store. Réessaie plus tard.");
       if (r === 'attente') return toast("Paiement en attente chez Apple : NÉA Plus s'ouvrira dès qu'il sera confirmé.");
       if (r === 'erreur') return toast("L'achat n'a pas abouti. Si Apple t'a débité, touche « Restaurer ».");
+      suivreEtape('achat_ok', { offre: o.id, de: origine });
       useProfil.getState().recompenserAchat();
     } else useProfil.getState().acheterPlus(o.id);
     toast(o.trial ? 'Essai activé : 3 jours offerts' : 'Bienvenue dans NÉA Plus');
@@ -115,19 +122,15 @@ export default function Plus() {
     } else toast(useCompte.getState().userId ? 'Aucun achat trouvé pour ce compte' : 'Connecte-toi pour restaurer tes achats');
   };
 
-  // Avantages (PaywallBevelFeatureCatalog) : les 3 principaux, puis « inclut également ».
+  // Seulement ce que NÉA Plus ouvre vraiment (la récupération et les zones du vélo sont gratuites : retirées de la liste).
+  const camera: [IconName, string] = ['camera', 'Coach caméra illimité'];
   const feats: [IconName, string][] = [
-    ['dumb', `Tous les programmes des ${COACHES.length} coachs`],
+    ...(cameraDisponible() || Platform.OS === 'web' ? [camera] : []),
+    ['dumb', `${SEANCES.length} séances et tous les programmes`],
     ['bulle', 'Ton coach IA en illimité'],
-    ['heart', 'Récupération avancée'],
+    ['bolt', 'Turbo XP et 3 gels de série'],
   ];
-  const aussi: [IconName, string][] = [
-    ['bolt', 'Turbo XP et boosts'],
-    ['bike', 'Vélo : zones cardio et historique'],
-  ];
-  const cta = plan.trial ? `Essayer ${plan.trial} jours gratuitement` : 'Continuer, sans engagement';
-  const mensuel = plans[1];
-  const annuel = plans[0];
+  const annee = plan.id === 'an';
 
   return (
     <View style={styles.root}>
@@ -139,53 +142,38 @@ export default function Plus() {
       />
       <SafeAreaView style={styles.flex} edges={['top', 'left', 'right', 'bottom']}>
         {/* Croix : visible après 2 s */}
-        <View style={styles.haut}>
+        <View style={[styles.haut, { top: insets.top }]} pointerEvents="box-none">
           <Pressable accessibilityRole="button" accessibilityLabel="Fermer" onPress={fermer} disabled={!croix} style={[styles.pwx, { opacity: croix ? 1 : 0 }]}>
             <Icon name="x" size={18} />
           </Pressable>
         </View>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
-          <Text style={styles.h1}>
-            {'Débloque ton plan personnalisé avec '}
-            <Text style={[styles.h1, styles.h1Plus]}>{'NÉA\u00a0Plus'}</Text>
-          </Text>
-          <Text style={styles.sub}>
-            {p.name ? p.name + ', ton' : 'Ton'} programme « {pr.nom} » avec {c.nom}, au même endroit.
-          </Text>
-
+          <VisuelCamera />
+          <Text style={styles.h1}>{ACCROCHES[origine].titre}</Text>
+          <Text style={styles.sub}>{ACCROCHES[origine].sous}</Text>
           <View style={styles.feats}>
             {feats.map(([ic, t]) => (
               <Avantage key={t} icon={ic} texte={t} />
             ))}
-            <View style={styles.aussi}>
-              <View style={styles.aussiTrait} />
-              <Text weight="medium" style={styles.aussiTxt}>
-                inclut également
-              </Text>
-              <View style={styles.aussiTrait} />
-            </View>
-            {aussi.map(([ic, t]) => (
-              <Avantage key={t} icon={ic} texte={t} />
-            ))}
           </View>
+          {plan.trial ? <Frise prix={px.texte} /> : null}
         </ScrollView>
 
         <View style={styles.foot}>
           <ChoixOffre
             sel={sel}
             onChange={setSel}
-            annuel={{ titre: annuel.nom, barre: money(mo), prix: money(annuel.prix) }}
-            mensuel={{ titre: mensuel.nom, prix: money(mensuel.prix) }}
-            badge={`Économise ${save} %`}
+            annuel={{ titre: plans[0].nom, prix: prix.an.texte, detail: `${ramene(prix.an, 12)} par mois` }}
+            mensuel={{ titre: plans[1].nom, prix: prix.mois.texte, detail: 'sans engagement' }}
+            badge={`Économise ${economie(prix)} %`}
           />
-          <Text style={styles.essai}>
-            {plan.trial ? `${plan.trial} jours gratuits, puis ${money(plan.prix)} CA par ${plan.per}` : `${money(plan.prix)} CA par ${plan.per}`}
-          </Text>
-          <BoutonBlanc label={cta} onPress={() => (achatsReels() ? acheter(plan) : setAchat(plan))} />
+          <BoutonBlanc label={plan.trial ? `Commencer mes ${plan.trial} jours gratuits` : 'Passer à NÉA Plus'} onPress={() => (achatsReels() ? acheter(plan as Offre) : setAchat(plan as Offre))} />
           <Text style={styles.legal}>
             {plan.trial
-              ? `Puis ${money(plan.prix)} CA/${plan.per}, renouvelé automatiquement. Annule au moins 24 h avant la fin de l'essai pour éviter les frais. Taxes en sus.`
-              : `${money(plan.prix)} CA par ${plan.per}, renouvelé automatiquement sauf annulation au moins 24 h avant la fin de la période. Taxes en sus.`}
+              ? `Rien à payer aujourd'hui. Après ${plan.trial} jours, ${px.texte} par an, renouvelé automatiquement. Annule au moins 24 h avant la fin de l'essai pour ne rien payer.`
+              : annee
+                ? `${px.texte} par an, renouvelé automatiquement sauf annulation au moins 24 h avant la fin de la période.`
+                : `${px.texte} par mois, renouvelé automatiquement sauf annulation au moins 24 h avant la fin de la période.`}
           </Text>
           <View style={styles.liens}>
             <Text style={styles.lien} onPress={restaurer}>
@@ -203,12 +191,13 @@ export default function Plus() {
         </View>
       </SafeAreaView>
 
-      <AchatSheet offre={achat} onClose={() => setAchat(null)} onConfirm={acheter} />
+      <AchatSheet offre={achat} prix={prix} onClose={() => setAchat(null)} onConfirm={acheter} />
       {/* Montée à l'ouverture seulement : le compte à rebours part de l'heure réelle. */}
       {sortie && (
         <OffreSortie
           visible
           prenom={p.name}
+          prix={prix}
           onAccept={() => {
             setSortie(false);
             if (achatsReels()) void acheter(OFFRE_SORTIE);
@@ -229,6 +218,52 @@ export default function Plus() {
   );
 }
 
+const ROND = 118;
+
+/** Rond du haut (mécanique du « Paywall Process » : montrer la fonction avant le prix) : Axel en squat, son squelette, le compteur. */
+function VisuelCamera() {
+  return (
+    <View style={styles.visuel} accessible accessibilityLabel="Illustration : le coach caméra suit un squat et compte les reps">
+      <View style={styles.rond}>
+        <SquatSuivi largeur={ROND * 0.98} />
+      </View>
+      <View style={styles.compte}>
+        <Icon name="check" size={13} color={colors.onPrimary} strokeWidth={3} />
+        <Text weight="bold" style={styles.compteTxt}>
+          8 / 10 reps
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** Frise de l'essai : aujourd'hui, le rappel, le premier paiement. Pas de prélèvement surprise. */
+function Frise({ prix }: { prix: string }) {
+  const lignes: [IconName, string, string][] = [
+    ['lock', "Aujourd'hui", 'Tout est ouvert, rien à payer.'],
+    ['bell', 'Avant la fin', 'NÉA te rappelle que ton essai se termine.'],
+    ['star', 'Dans 3 jours', `Ton abonnement : ${prix} par an.`],
+  ];
+  return (
+    <View style={styles.frise}>
+      <View style={styles.friseTrait} />
+      {lignes.map(([ic, t, d], i) => (
+        <View key={t} style={styles.friseLigne}>
+          <View style={[styles.frisePoint, i === 0 && styles.frisePointOn]}>
+            <Icon name={ic} size={14} color={i === 0 ? colors.onPrimary : colors.text} />
+          </View>
+          <View style={styles.flex}>
+            <Text weight="semibold" style={styles.friseTitre}>
+              {t}
+            </Text>
+            <Text style={styles.friseTxt}>{d}</Text>
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 /** Ligne d'avantage (PaywallBevelFeatureRow) : icône dans une case de 30 pt, texte en 17 medium. */
 function Avantage({ icon, texte }: { icon: IconName; texte: string }) {
   return (
@@ -245,7 +280,7 @@ function Avantage({ icon, texte }: { icon: IconName; texte: string }) {
 
 /**
  * Choix Annuel / Mensuel (PaywallBevelPlanSegmentPicker) : rail à liseré, pastille de verre qui glisse vers l'offre choisie
- * (ressort), prix barré de l'annuel (12 mois au prix mensuel) et badge d'économie posé sur le bord haut.
+ * (ressort), prix par mois de l'annuel et badge d'économie posé sur le bord haut.
  */
 function ChoixOffre({
   sel,
@@ -256,8 +291,8 @@ function ChoixOffre({
 }: {
   sel: OffreId;
   onChange: (o: OffreId) => void;
-  annuel: { titre: string; barre: string; prix: string };
-  mensuel: { titre: string; prix: string };
+  annuel: { titre: string; prix: string; detail: string };
+  mensuel: { titre: string; prix: string; detail: string };
   badge: string;
 }) {
   const [larg, setLarg] = useState(0);
@@ -267,7 +302,7 @@ function ChoixOffre({
   }, [sel, x]);
   const moitie = larg / 2;
   const pastille = useAnimatedStyle(() => ({ width: moitie, transform: [{ translateX: x.value * moitie }] }));
-  const segs: { id: OffreId; titre: string; prix: string; barre?: string }[] = [
+  const segs: { id: OffreId; titre: string; prix: string; detail: string }[] = [
     { id: 'an', ...annuel },
     { id: 'mois', ...mensuel },
   ];
@@ -281,11 +316,11 @@ function ChoixOffre({
             <Text weight={on ? 'bold' : 'semibold'} style={[styles.segTitre, !on && styles.segOff]}>
               {o.titre}
             </Text>
-            <Text style={styles.segPrixLigne} numberOfLines={1}>
-              {o.barre ? <Text style={[styles.segBarre, !on && styles.segOff]}>{o.barre} </Text> : null}
-              <Text weight={on ? 'bold' : 'semibold'} style={[styles.segPrix, !on && styles.segOff]}>
-                {o.prix}
-              </Text>
+            <Text weight="bold" style={[styles.segPrix, !on && styles.segOff]} numberOfLines={1} adjustsFontSizeToFit>
+              {o.prix}
+            </Text>
+            <Text style={[styles.segDetail, !on && styles.segOff]} numberOfLines={1}>
+              {o.detail}
             </Text>
           </Pressable>
         );
@@ -316,7 +351,7 @@ function BoutonBlanc({ label, onPress }: { label: string; onPress: () => void })
 }
 
 /** Confirmation d'achat simulée (buySheet), sans clé RevenueCat ; sinon la feuille de paiement d'Apple la remplace. */
-function AchatSheet({ offre: o, onClose, onConfirm }: { offre: Offre | null; onClose: () => void; onConfirm: (o: Offre) => void }) {
+function AchatSheet({ offre: o, prix, onClose, onConfirm }: { offre: Offre | null; prix: PrixPaywall; onClose: () => void; onConfirm: (o: Offre) => void }) {
   return (
     <Sheet visible={!!o} onClose={onClose}>
       {o && (
@@ -332,20 +367,19 @@ function AchatSheet({ offre: o, onClose, onConfirm }: { offre: Offre | null; onC
           <View style={styles.buyr}>
             <Text style={styles.b14}>NÉA Plus {o.nom}</Text>
             <Text weight="bold" style={styles.b14}>
-              {o.trial ? 'Gratuit ' + o.trial + ' jours' : money(o.prix)}
+              {o.trial ? 'Gratuit ' + o.trial + ' jours' : prix[o.id].texte}
             </Text>
           </View>
           {o.trial ? (
             <View style={styles.buyr}>
               <Text style={styles.b14}>Ensuite</Text>
               <Text weight="bold" style={styles.b14}>
-                {money(o.prix)} la 1re année
-                {o.after ? ', puis ' + money(o.after) + '/an' : ''}
+                {prix[o.id].texte}
               </Text>
             </View>
           ) : null}
           <Text style={styles.buyNote}>Dans l&apos;app publiée, cette fenêtre sera celle de l&apos;App Store ou de Google Play.</Text>
-          <Button label={o.trial ? "Commencer l'essai" : 'Payer ' + money(o.prix)} onPress={() => onConfirm(o)} />
+          <Button label={o.trial ? "Commencer l'essai" : 'Payer ' + prix[o.id].texte} onPress={() => onConfirm(o)} />
         </>
       )}
     </Sheet>
@@ -356,12 +390,14 @@ function AchatSheet({ offre: o, onClose, onConfirm }: { offre: Offre | null; onC
 function OffreSortie({
   visible,
   prenom,
+  prix,
   onAccept,
   onRefus,
   onFin,
 }: {
   visible: boolean;
   prenom: string;
+  prix: PrixPaywall;
   onAccept: () => void;
   onRefus: () => void;
   onFin: () => void;
@@ -390,17 +426,15 @@ function OffreSortie({
         </Pressable>
       </View>
       <Text weight="extrabold" style={styles.exti}>
-        Attends {prenom} ! −33 % sur ta première année
+        {`Attends ${prenom} ! −${baisseSortie(prix)} % sur ta première année`}
       </Text>
       <View style={styles.exprice}>
-        <Text style={styles.exBarre} numberOfLines={1}>
-          59,99 $
-        </Text>
-        <BigNumber value="39,99 $" size={44} color={ui.plusLien} />
+        <Text style={styles.exBarre}>{prix.an39.apres?.texte ?? prix.an.texte}</Text>
+        <BigNumber value={prix.an39.texte} size={prix.an39.texte.length > 7 ? 30 : 40} color={ui.plusLien} />
         <Text style={styles.exSmall}>la première année</Text>
       </View>
       <Text style={styles.exSub}>
-        Soit <Text style={styles.exBlanc}>0,77 $ par semaine</Text> pour ta première année.
+        Soit <Text style={styles.exBlanc}>{`${ramene(prix.an39, 52)} par semaine`}</Text> pour ta première année.
       </Text>
       <View style={styles.exclock}>
         <Icon name="clock" size={16} color={ui.plusLien} />
@@ -414,14 +448,25 @@ function OffreSortie({
         <Text style={styles.skip}>Non merci, continuer en gratuit</Text>
       </Pressable>
       <Text style={styles.legal}>
-        39,99 $ payés aujourd&apos;hui pour la première année, ensuite 59,99 $ par an, renouvelé automatiquement sauf annulation au moins 24 h avant la fin de
-        la période. Offre proposée une seule fois, pour un premier abonnement. Taxes en sus.
+        {`${prix.an39.texte} payés aujourd'hui pour la première année, ensuite ${prix.an39.apres?.texte ?? prix.an.texte} par an, renouvelé automatiquement sauf annulation au moins 24 h avant la fin de la période. Offre proposée une seule fois, pour un premier abonnement.`}
       </Text>
     </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
+  visuel: { alignSelf: 'center', alignItems: 'center', marginTop: 4, marginBottom: 12 },
+  rond: { width: ROND, height: ROND, borderRadius: ROND / 2, overflow: 'hidden', backgroundColor: colors.surface2, borderWidth: 2, borderColor: colors.pink, alignItems: 'center', justifyContent: 'center' },
+  compte: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: -16, paddingHorizontal: 12, height: 30, borderRadius: 15, backgroundColor: colors.pink },
+  compteTxt: { fontSize: 13.5, lineHeight: 18, color: colors.onPrimary, fontVariant: ['tabular-nums'] },
+  frise: { marginTop: 12, paddingVertical: 12, paddingHorizontal: 14, gap: 9, borderRadius: 20, backgroundColor: alpha(colors.text, 0.06) },
+  friseTrait: { position: 'absolute', left: 27, top: 30, bottom: 34, width: 2, backgroundColor: colors.border2 },
+  friseLigne: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  frisePoint: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.border2, alignItems: 'center', justifyContent: 'center' },
+  frisePointOn: { backgroundColor: colors.pink },
+  friseTitre: { fontSize: 14.5, lineHeight: 18 },
+  friseTxt: { fontSize: 13, lineHeight: 17, color: colors.textSecondary },
+  segDetail: { fontSize: 12.5, lineHeight: 16, color: colors.textSecondary },
   ctaTxt: { fontSize: 17, lineHeight: 22, color: colors.bgAlt },
   ctaPresse: { opacity: 0.94, transform: [{ scale: 0.985 }] },
   cta: {
@@ -449,11 +494,11 @@ const styles = StyleSheet.create({
   badgeZone: { position: 'absolute', top: -12, left: 6, alignItems: 'center' },
   badge: { paddingHorizontal: 11, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.pink },
   segBarre: { fontSize: 16, lineHeight: 21, color: colors.textSecondary, textDecorationLine: 'line-through' },
-  segPrix: { fontSize: 16, lineHeight: 21, color: colors.text },
+  segPrix: { fontSize: 18, lineHeight: 23, color: colors.text },
   segPrixLigne: { fontSize: 16, lineHeight: 21 },
   segOff: { color: alpha(colors.text, 0.56) },
-  segTitre: { fontSize: 18, lineHeight: 23 },
-  seg: { flex: 1, minHeight: 88, justifyContent: 'center', gap: 7, paddingHorizontal: 14 },
+  segTitre: { fontSize: 14, lineHeight: 18 },
+  seg: { flex: 1, minHeight: 88, justifyContent: 'center', gap: 3, paddingHorizontal: 14 },
   pastilleOffre: {
     position: 'absolute',
     top: 6,
@@ -474,9 +519,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bgAlt },
   flex: { flex: 1, minWidth: 0 },
   scroll: { paddingHorizontal: 24, paddingTop: 8, paddingBottom: 12 },
-  haut: { height: 48, paddingHorizontal: 16, alignItems: 'flex-end', justifyContent: 'center' },
+  haut: { position: 'absolute', top: 0, right: 0, zIndex: 2, height: 48, paddingHorizontal: 16, alignItems: 'flex-end', justifyContent: 'center' },
   eyebrow: { fontSize: 15, lineHeight: 20, letterSpacing: 2.4, color: colors.pink, textAlign: 'center' },
-  featTxt: { flex: 1, fontSize: 17, lineHeight: 22, color: alpha(colors.text, 0.92) },
+  featTxt: { flex: 1, fontSize: 16, lineHeight: 21, color: alpha(colors.text, 0.92) },
   plTete: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   eco: { paddingVertical: 4, paddingHorizontal: 10, borderRadius: 999, backgroundColor: colors.pink },
   ecoTxt: { fontSize: 13, lineHeight: 17, color: colors.onPrimary },
@@ -504,10 +549,10 @@ const styles = StyleSheet.create({
     letterSpacing: 2.2,
     color: ui.onGold,
   },
-  h1: { ...fonts.bold, fontSize: 31, lineHeight: 37, letterSpacing: -0.45, textAlign: 'center' },
-  sub: { color: colors.textSecondary, fontSize: 15, lineHeight: 20, marginTop: 12, textAlign: 'center' },
-  feats: { paddingTop: 26, paddingHorizontal: 2 },
-  feat: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
+  h1: { ...fonts.bold, fontSize: 26, lineHeight: 31, letterSpacing: -0.45, textAlign: 'center' },
+  sub: { color: colors.textSecondary, fontSize: 15, lineHeight: 20, marginTop: 8, textAlign: 'center' },
+  feats: { paddingTop: 12, paddingHorizontal: 2 },
+  feat: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 2 },
   b14: { fontSize: 14, lineHeight: 18 },
   small12: { fontSize: 12, lineHeight: 16, color: colors.textSecondary, marginTop: 2 },
   plans: { gap: 12, paddingTop: 24 },

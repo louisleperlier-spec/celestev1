@@ -7,6 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
 
 import { CameraCoach, cameraDisponible } from '@/components/app/CameraCoach';
+import { ouvrirPlus } from '@/components/app/ouvrirPlus';
+import { cameraOuverte } from '@/lib/essaisCamera';
+import { isPremium } from '@/lib/premium';
 import { CoachFace } from '@/components/app/CoachFace';
 import { DemoSheet } from '@/components/app/DemoSheet';
 import { LivePills } from '@/components/app/LivePills';
@@ -144,7 +147,7 @@ export default function SeanceEnCours() {
       {/* Bas : charge, compteur, message, séries et commandes. */}
       <View style={[styles.bas, { paddingBottom: insets.bottom + 14 }]}>
         <View style={styles.outils}>
-          {cameraDisponible() && <Puce icon="camera" label="Caméra" onPress={() => setCamera(true)} />}
+          {cameraDisponible() && <Puce icon="camera" label="Caméra" onPress={() => (cameraOuverte(useProfil.getState().essaisCamera, isPremium()) ? setCamera(true) : ouvrirPlus('camera'))} />}
           <Puce icon="zoom" label="Agrandir" onPress={() => setZoom(true)} />
           <Puce texte="Aa" label="Grands caractères" actif={grand} onPress={basculer} />
         </View>

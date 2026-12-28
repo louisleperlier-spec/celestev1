@@ -14,7 +14,19 @@ import type { Resultat } from '@/store/seance';
 import { colors, fonts } from '@/theme';
 
 import { CourbeFC, ListeZones } from './Coeur';
+import { isPremium } from '@/lib/premium';
+
 import { BandeauCartes } from './Jeu';
+import { ouvrirPlus } from './ouvrirPlus';
+
+/** Après la 1re séance terminée, la fierté est là : NÉA Plus est proposé une seule fois, au retour sur l'Accueil. */
+function quitter() {
+  const st = useProfil.getState();
+  router.dismissTo('/accueil');
+  if (isPremium() || st.plusApresSeance) return;
+  st.set({ plusApresSeance: true });
+  setTimeout(() => ouvrirPlus('seance'), 600);
+}
 
 /** Fond .recap : halo rose en haut. */
 const FOND = [{ rx: 70, ry: 45, cx: 50, cy: 30, color: 'rgba(255,107,26,0.28)' }] as const;
@@ -66,7 +78,7 @@ export function Recap({ coachId, res: r }: { coachId: CoachId; res: Resultat }) 
           )}
         </ScrollView>
         <View style={styles.foot}>
-          <Button label="Retour à l'accueil" arrow onPress={() => router.dismissTo('/accueil')} />
+          <Button label="Retour à l'accueil" arrow onPress={quitter} />
         </View>
       </SafeAreaView>
     </View>

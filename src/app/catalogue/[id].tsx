@@ -133,7 +133,7 @@ export default function SeanceCatalogue() {
         pointerEvents="box-none"
       >
         {lk ? (
-          <Button label="Débloquer avec l'essai gratuit" icon="lock" onPress={() => ouvrirPlus()} />
+          <Button label="Débloquer avec l'essai gratuit" icon="lock" onPress={() => ouvrirPlus('programme')} />
         ) : (
           <>
             {!w.ride && <BoutonMontre choix={{ cat: w.id }} style={styles.mb8} />}

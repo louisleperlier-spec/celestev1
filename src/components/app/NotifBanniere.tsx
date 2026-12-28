@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -11,7 +12,10 @@ import { alpha, colors, ui } from '@/theme';
 
 /** Bannière de notification en haut de l'écran, 7 s, touchable (.nbanner). */
 export function NotifBanniere() {
-  const n = useBanniere((s) => s.n);
+  const recue = useBanniere((s) => s.n);
+  // Jamais par-dessus l'onboarding, le paywall ou la création de compte : elle cachait le titre et la croix.
+  const chemin = usePathname();
+  const n = /^\/(onboarding|plus|compte|bienvenue)/.test(chemin) ? null : recue;
   const insets = useSafeAreaInsets();
   const y = useSharedValue(-160);
   useEffect(() => {

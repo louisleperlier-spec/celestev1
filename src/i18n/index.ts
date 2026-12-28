@@ -115,6 +115,18 @@ function traduireCoeur(norm: string, profondeur: number): string | null {
     const t = traduireCoeur(n[2], profondeur + 1);
     if (t != null) return n[1] + t;
   }
+  // Phrases d'abord, si chacune a sa traduction : sinon une virgule ou un deux-points coupe la phrase d'à côté et la laisse en français.
+  const entieres = norm.match(PHRASES);
+  if (entieres && entieres.length > 1) {
+    const out = entieres.map((x) => (/[a-zA-ZÀ-ÿ]/.test(x) ? traduireCoeur(x.trim(), profondeur + 1) : x.trim()));
+    if (out.every((x) => x != null)) return out.map((x, i) => x + (entieres[i].endsWith(' ') ? ' ' : '')).join('').trim();
+  }
+  // « (−5 vs ta moyenne). » : le même texte sans son point final.
+  const fin = /^(.*[^.!…])([.!…])$/s.exec(norm);
+  if (fin) {
+    const t = exact(fin[1]) ?? parGabarit(fin[1], profondeur);
+    if (t != null) return t + fin[2];
+  }
   // Textes composés : « Pectoraux • Haltères », deux phrases dans un même Text, listes.
   for (const sep of SEPARATEURS) {
     const parts = norm.split(sep);

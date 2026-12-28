@@ -15,7 +15,11 @@ import { taille, useLecture } from '@/store/lecture';
 import { selectProfil, useProfil } from '@/store/profil';
 import { alpha, colors, ui } from '@/theme';
 
+import { cameraOuverte } from '@/lib/essaisCamera';
+import { isPremium } from '@/lib/premium';
+
 import { CameraCoach, cameraDisponible } from './CameraCoach';
+import { ouvrirPlus } from './ouvrirPlus';
 import { DemoSheet } from './DemoSheet';
 import { ZoneBar } from './ZoneBar';
 import { ZoomExercice } from './ZoomExercice';
@@ -34,7 +38,7 @@ export function ExerciceSheet({ id, it, onClose }: { id: ExerciceId | null; it?:
   return (
     <>
       <Modal visible={!!id && !demo && !zoom && !camera} animationType="slide" presentationStyle="fullScreen" onRequestClose={onClose} statusBarTranslucent>
-        {id && <Contenu key={id} id={id} it={it} onClose={onClose} onZoom={() => setZoom(true)} onDemo={() => setDemo(id)} onCamera={() => setCamera(true)} />}
+        {id && <Contenu key={id} id={id} it={it} onClose={onClose} onZoom={() => setZoom(true)} onDemo={() => setDemo(id)} onCamera={() => (cameraOuverte(useProfil.getState().essaisCamera, isPremium()) ? setCamera(true) : (onClose(), ouvrirPlus('camera')))} />}
       </Modal>
       <DemoSheet id={demo} onClose={() => setDemo(null)} />
       <CameraCoach exo={camera ? id : null} onClose={() => setCamera(false)} />

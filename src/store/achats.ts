@@ -11,6 +11,7 @@ import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { Platform } from 'react-native';
 
 import type { OffreId, Premium } from '@/lib/premium';
+import type { PrixPaywall } from '@/lib/prix';
 
 import { useCompte } from './compte';
 import { useProfil } from './profil';
@@ -137,6 +138,31 @@ export async function eligibilites(): Promise<{ essai: boolean; offre: boolean }
   } catch {
     // Dans le doute, on ne promet rien qu'Apple pourrait refuser.
     return { essai: false, offre: false };
+  }
+}
+
+let prix: PrixPaywall | null = null;
+/** Prix de l'App Store dans la devise de la personne (gardés en mémoire) ; null si l'App Store ne répond pas. */
+export async function prixBoutique(): Promise<PrixPaywall | null> {
+  const m = module();
+  if (!m) return null;
+  if (prix) return prix;
+  try {
+    const l = await m.getProducts(Object.values(PRODUITS), m.PRODUCT_CATEGORY.SUBSCRIPTION);
+    const de = (id: OffreId) => l.find((x) => x.identifier === PRODUITS[id]);
+    const [an, mois, offre] = [de('an'), de('mois'), de('an39')];
+    if (!an || !mois) return null;
+    const simple = (x: NonNullable<typeof an>) => ({ montant: x.price, texte: x.priceString, devise: x.currencyCode });
+    // L'offre de sortie : prix de lancement de la 1re année, puis prix normal du produit.
+    const intro = offre?.introPrice;
+    prix = {
+      an: simple(an),
+      mois: simple(mois),
+      an39: offre && intro ? { montant: intro.price, texte: intro.priceString, devise: offre.currencyCode, apres: { montant: offre.price, texte: offre.priceString } } : simple(an),
+    };
+    return prix;
+  } catch {
+    return null;
   }
 }
 

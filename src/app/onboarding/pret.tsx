@@ -3,12 +3,14 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { cameraDisponible } from '@/components/app/CameraCoach';
 import { Button, Glow, Icon, Text } from '@/components/ui';
 import { COACH_IMAGES } from '@/data/images';
 import { defiChiffres, FREINS, messageDefi, profilAthlete } from '@/lib/declic';
 import { coachById, LVLN, lvlN, nextSession, prog } from '@/lib/plan';
 import { demanderAutorisation } from '@/store/notifs';
-import { usePlan, useProfil } from '@/store/profil';
+import { healthFlagged, usePlan, useProfil } from '@/store/profil';
+import { suivreEtape } from '@/store/suivi';
 import { colors, fonts, ui } from '@/theme';
 import { avecVague } from '@/store/vague';
 import { LETTRES_JOURS } from '@/i18n';
@@ -178,7 +180,10 @@ export default function Pret() {
           onPress={async (e) => {
             // Axel te relance dès le premier jour : l'autorisation des notifications est demandée ici, une seule fois.
             await demanderAutorisation().catch(() => undefined);
-            void avecVague(e, 'vertical', () => router.push({ pathname: '/plus', params: { suite: 'compte' } }));
+            suivreEtape('onboarding_pret');
+            // Test caméra avant le prix : jamais sans caméra, ni si une case santé est cochée.
+            const test = cameraDisponible() && !healthFlagged(profil.health);
+            void avecVague(e, 'vertical', () => (test ? router.push('/onboarding/essai-camera') : router.push({ pathname: '/plus', params: { suite: 'compte', de: 'onboarding' } })));
           }}
         />
       </View>
